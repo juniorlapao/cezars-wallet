@@ -7,10 +7,10 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'dev.cezar.wallet'
+        applicationId 'dev.cezar.wallet.app'
         minSdk 26
         targetSdk 35
-        versionCode 3
+        versionCode 4
         versionName '3.0.0'
     }
 
