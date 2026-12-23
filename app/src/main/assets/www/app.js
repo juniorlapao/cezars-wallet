@@ -8,6 +8,7 @@ const nat = (name, ...args) => { try { return A && A[name] !== undefined ? A[nam
 const VAULT_KEY = 'cezars-wallet-vault-v1';
 
 let state = W.newState();
+U.holders = state.cardHolders;
 const ui = { view: 'overview', sub: null, month: W.ym(W.today()), acct: 'all', tx: { q: '', cat: '', acct: '', month: '', ids: null, limit: 80 }, insTab: 'week', ask: null, imp: null, animate: true, confirm: null, status: null };
 
 /* ---------- saving and loading ---------- */
@@ -19,9 +20,11 @@ function loadState() {
 }
 function adopt(s) {
   const base = W.newState();
+  U.holders = null;
   state = Object.assign(base, s, { prefs: Object.assign(base.prefs, s.prefs || {}) });
   const all = Object.keys(CARDS);
   state.prefs.cards = state.prefs.cards.filter(k => all.includes(k)).concat(all.filter(k => !state.prefs.cards.includes(k)));
+  U.holders = state.cardHolders;
 }
 let saveTimer = null;
 function save(now) { clearTimeout(saveTimer); if (now) return flush(); saveTimer = setTimeout(flush, 350); }
@@ -133,7 +136,7 @@ function recRow(r) {
 }
 function cardUpcoming() {
   const list = W.upcoming(state, today(), 21);
-  return card('Upcoming bills', list.length ? '<div class="list">' + list.slice(0, 4).map(recRow).join('') + '</div>' : '<div class="empty" style="padding:8px 0">Bills and subscriptions show here once the app has seen them repeat three times.</div>', '<button class="link" data-act="nav" data-view="insights">All</button>');
+  return card('Upcoming bills', list.length ? '<div class="list">' + list.slice(0, 4).map(recRow).join('') + '</div>' : '<div class="empty" style="padding:8px 0">Bills and subscriptions show here once the app has seen them repeat three times.</div>', '<button class="link" data-act="sub" data-sub="recurring">See all</button>');
 }
 function cardRecent() {
   const list = state.tx.slice().sort(W.sortTx).filter(t => ui.acct === 'all' || t.account === ui.acct).slice(0, 6);
@@ -159,6 +162,7 @@ function txFiltered() {
   if (f.ids) list = list.filter(t => f.ids.includes(t.id));
   if (f.month) list = list.filter(t => t.date.startsWith(f.month));
   if (f.acct) list = list.filter(t => t.account === f.acct);
+  if (f.holder) list = list.filter(t => state.cardHolders && state.cardHolders[t.card] === f.holder);
   if (f.cat === '__income') list = list.filter(t => t.type === 'income');
   else if (f.cat === '__more') { const top = W.categoryRows(W.monthStats(state, f.month || ui.month, f.acct || ui.acct)).slice(0, 6).map(r => r.cat); list = list.filter(t => W.isSpend(t) && !top.includes(t.category)); }
   else if (f.cat) list = list.filter(t => W.isSpend(t) && t.category === f.cat);
@@ -183,6 +187,7 @@ function viewTransactions() {
   if (f.ids) chips.push('<span class="chip" aria-pressed="true">Answer from your question <button class="link" data-act="clear-ids" aria-label="Remove filter" style="padding:0 2px">' + icon('close', 14) + '</button></span>');
   return appbar('Payments', '', '') + '<main><div class="search">' + icon('search', 18) + '<input id="txq" type="search" placeholder="Search shops, notes, amounts" value="' + esc(f.q) + '" aria-label="Search payments" autocomplete="off"></div>' +
     '<div class="field-row" style="gap:8px"><label class="field" style="margin:0"><span class="sr">Month</span><select data-chg="txf" data-k="month" aria-label="Month">' + monthOptions(f.month, 'All time') + '</select></label><label class="field" style="margin:0"><span class="sr">Account</span><select data-chg="txf" data-k="acct" aria-label="Account">' + accountOptions(f.acct, 'All accounts') + '</select></label></div>' +
+    '<label class="field" style="margin:0"><span class="sr">Whose card</span><select data-chg="txf" data-k="holder" aria-label="Whose card"><option value="">Everyone\u2019s cards</option>' + Object.values(state.cardHolders || {}).filter((v, i, a) => a.indexOf(v) === i).map(h => '<option' + (f.holder === h ? ' selected' : '') + '>' + esc(h) + '</option>').join('') + '</select></label>' +
     '<label class="field" style="margin:0"><span class="sr">Category</span><select data-chg="txf" data-k="cat" aria-label="Category">' + catOptions(f.cat, 'All categories') + '<option value="__income"' + (f.cat === '__income' ? ' selected' : '') + '>Money in</option></select></label>' + (chips.length ? '<div class="chips">' + chips.join('') + '</div>' : '') + '<div id="txlist">' + txListHtml() + '</div></main>';
 }
 
@@ -210,7 +215,7 @@ function viewInsights() {
   const summary = card(sm.title, seg + '<p style="margin-top:12px">' + esc(sm.text) + '</p>' + (sm.top.length ? '<div class="list" style="margin-top:8px">' + sm.top.map(t => '<div class="row" style="min-height:44px"><span class="dot" style="background:' + W.catColor(t.cat) + '"></span><span class="mid t">' + esc(W.catLabel(t.cat)) + '</span><span class="num amt">' + W.fmt0(t.amount) + '</span></div>').join('') + '</div>' : ''));
   const ask = card('Ask your wallet', '<form data-act="ask-form" class="search" style="margin-bottom:10px">' + icon('sparkle', 18) + '<input id="askq" type="text" placeholder="Ask about your spending" aria-label="Ask a question about your spending" value="' + esc(ui.ask ? ui.ask.q : '') + '" autocomplete="off"></form><div class="chips">' + ['How much on takeaway this month?', 'Biggest groceries payment last month?', 'How much on subscriptions this year?'].map(q => '<button class="chip" data-act="ask-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
     (ui.ask && ui.ask.res ? '<div class="notice ' + (ui.ask.res.ok ? 'good' : 'warn') + '" style="margin-top:12px">' + icon('sparkle', 20) + '<div>' + esc(ui.ask.res.answer) + (ui.ask.res.rows && ui.ask.res.rows.length ? '<div style="margin-top:8px"><button class="btn" data-act="ask-show">Show the payments</button></div>' : '') + '</div></div>' : ''));
-  const tipHtml = tips.length ? card('For your attention', '<div class="list">' + tips.slice(0, 8).map(t => '<button class="row" data-act="tip" data-id="' + esc(t.id) + '" style="align-items:flex-start"><span class="av" style="background:' + (t.level === 'alert' ? 'var(--bad)' : t.level === 'warn' ? '#D98A00' : 'var(--accent)') + '">' + icon(t.level === 'info' ? 'info' : 'warn', 18) + '</span><span class="mid"><div class="t" style="white-space:normal">' + esc(t.title) + '</div><div class="s" style="white-space:normal">' + esc(t.body) + '</div></span></button>').join('') + '</div>') : '';
+  const tipHtml = tips.length ? card('For your attention', '<div class="list">' + tips.slice(0, 12).map(t => '<button class="row" data-act="tip" data-id="' + esc(t.id) + '" style="align-items:flex-start"><span class="av" style="background:' + (t.level === 'alert' ? 'var(--bad)' : t.level === 'warn' ? '#D98A00' : 'var(--accent)') + '">' + icon(t.level === 'info' ? 'info' : 'warn', 18) + '</span><span class="mid"><div class="t" style="white-space:normal">' + esc(t.title) + '</div><div class="s" style="white-space:normal">' + esc(t.body) + '</div></span></button>').join('') + '</div>') : '';
   const subs = rec.filter(r => r.kind === 'subscription'), bills = rec.filter(r => r.kind === 'bill');
   const subTotal = subs.reduce((a, r) => a + r.perMonth, 0);
   const recHtml = card('Subscriptions', subs.length ? '<p class="muted small" style="margin-bottom:6px">About ' + W.fmt0(subTotal) + ' a month, ' + W.fmt0(subTotal * 12) + ' a year.</p><div class="list">' + subs.map(recRow).join('') + '</div>' : '<div class="empty" style="padding:8px 0">No repeating subscriptions found yet. They appear after three payments.</div>') +
@@ -231,7 +236,7 @@ function viewMore() {
     : '<button class="notice warn" data-act="sub" data-sub="capture" style="width:100%;text-align:left;border:0">' + icon('warn', 20) + '<div><b>Payment capture is off</b>Tap to turn it on. This is how new payments appear by themselves.</div></button>';
   const sample = state.tx.some(t => t.sample);
   return appbar('More', '', '') + '<main>' + cap + card('', '<div class="list">' +
-    moreRow('upload', 'Import a statement', 'CSV, Excel, PDF or JSON', 'pick-file') + moreRow('save', 'Backup and restore', 'Save a copy, or bring one back', 'sub', ' data-sub="backup"') + moreRow('tag', 'Category rules', Object.keys(state.rules).length + ' shops remembered', 'sub', ' data-sub="rules"') + moreRow('layout', 'Customise overview', 'Choose and reorder the cards', 'customise') + '</div>') +
+    moreRow('repeat', 'Recurring payments', 'Subscriptions, Zip, Afterpay, phone, power and more', 'sub', ' data-sub="recurring"') + moreRow('upload', 'Import a statement', 'CSV, Excel, PDF or JSON', 'pick-file') + moreRow('save', 'Backup and restore', 'Save a copy, or bring one back', 'sub', ' data-sub="backup"') + moreRow('tag', 'Category rules', Object.keys(state.rules).length + ' shops remembered', 'sub', ' data-sub="rules"') + moreRow('layout', 'Customise overview', 'Choose and reorder the cards', 'customise') + '</div>') +
     card('Appearance and security', '<div class="field"><span>Theme</span><div class="seg" role="group" aria-label="Theme">' + [['auto', 'Phone setting'], ['light', 'Light'], ['dark', 'Dark']].map(a => '<button data-act="theme" data-t="' + a[0] + '" aria-pressed="' + (state.prefs.theme === a[0]) + '">' + a[1] + '</button>').join('') + '</div></div>' + securityRows()) +
     card('', '<div class="list">' + moreRow('info', 'Privacy and how it works', 'Your data stays on this phone', 'sub', ' data-sub="about"') + (sample ? moreRow('trash', 'Remove sample data', 'Clears the example payments and budgets', 'remove-sample') : (state.tx.length ? '' : moreRow('sparkle', 'Look around with sample data', 'Example payments you can remove in one tap', 'load-sample'))) + '</div>') + '</main>';
 }
@@ -246,6 +251,7 @@ function subView() {
   const s = ui.sub;
   if (s === 'capture') return viewCapture();
   if (s === 'backup') return viewBackup();
+  if (s === 'recurring') return viewRecurring();
   if (s === 'rules') return viewRules();
   return viewAbout();
 }
@@ -260,6 +266,12 @@ function viewCapture() {
       step(false, '3. Stop Samsung from putting the app to sleep', 'Open App info, then Battery, and choose <b>Unrestricted</b>. Also make sure the app is not in the list of sleeping apps.', '<button class="btn" data-act="open-appinfo">Open App info</button>') + '</div>') +
     card('Status', '<div class="kv"><span>Notification access</span><b class="' + (st.listener ? 'good' : 'bad') + '">' + (st.listener ? 'On' : 'Off') + '</b></div><div class="kv"><span>Budget alerts</span><b class="' + (st.alerts ? 'good' : 'bad') + '">' + (st.alerts ? 'On' : 'Off') + '</b></div><div class="kv"><span>Payments captured</span><b>' + (st.captured || 0) + '</b></div><div class="kv"><span>Last payment seen</span><b>' + (st.last ? ago(st.last) : 'None yet') + '</b></div>') +
     card('What it reads', '<p class="muted">Only notifications from <b>Google Wallet</b>, <b>NAB</b> and <b>CommBank</b> that say you paid someone. Boarding passes, security codes and everything else are ignored. If the same purchase shows up in two of them, it is added once.</p>') + '</main>';
+}
+function viewRecurring() {
+  const R = W.recurringGroups(state, today());
+  const head = R.count ? '<div class="hero-sub" style="margin:4px 0 12px"><div class="muted small">Regular payments cost about</div><div class="num" style="font-size:30px;font-weight:700">' + W.fmt0(R.perMonth) + ' <span class="muted" style="font-size:15px;font-weight:500">a month</span></div><div class="muted small">' + W.fmt0(R.perMonth * 12) + ' a year across ' + R.count + ' payments' + (R.soon.length ? ' \u00b7 ' + R.soon.length + ' due in the next 7 days' : '') + '</div></div>' : '';
+  const groups = R.groups.map(g => card(g.name, '<div class="list">' + g.items.map(recRow).join('') + '</div>', '<span class="small muted num">' + W.fmt0(g.perMonth) + ' / month</span>')).join('');
+  return appbar('Recurring payments', '', '', true) + '<main>' + (R.count ? head + groups + '<p class="small muted" style="margin:6px 4px 0">The app finds these by itself when a payment repeats at least three times. Tap one to see its price history, or to say it does not repeat.</p>' : '<div class="empty"><b>Nothing repeating yet</b>Bills and subscriptions appear here once the app has seen them at least three times.</div>') + '</main>';
 }
 function viewRules() {
   const keys = Object.keys(state.rules).sort();
@@ -323,7 +335,7 @@ function impCompute() {
   if (m.kind === 'table' || m.kind === 'pdf') {
     if (!m.table) { m.res = { ok: false, rows: [], message: 'Enter the four-digit year of this statement.' }; m.plan = null; return; }
     m.res = W.rowsToTransactions(m.table, { sign: m.sign });
-    m.plan = m.res.ok && m.account ? W.planImport(state, m.res.rows, m.account) : null;
+    m.plan = m.res.ok && m.account ? W.planImport(state, m.res.rows, m.account, (m.acctNo || '').replace(/\D/g, '').slice(-4)) : null;
   } else if (m.kind === 'groups') {
     m.plans = m.groups.map(g => ({ account: g.account, rows: g.rows, plan: W.planImport(state, g.rows, g.account) }));
   }
@@ -347,7 +359,7 @@ function sheetImport() {
     else {
       const p = m.plan, rows = r.rows;
       body = '<div class="field-row"><label class="field"><span>Which account is this?</span><select data-chg="imp" data-k="account">' + (m.account ? '' : '<option value="">Choose\u2026</option>') + accountOptions(m.account) + '</select></label>' +
-        (m.kind === 'table' || m.kind === 'pdf' ? '<label class="field"><span>Spending shows as</span><select data-chg="imp" data-k="sign">' + [['auto', 'Detect for me'], ['neg', 'Negative numbers'], ['pos', 'Positive numbers']].map(a => '<option value="' + a[0] + '"' + (m.sign === a[0] ? ' selected' : '') + '>' + a[1] + '</option>').join('') + '</select></label>' : '') + '</div>' +
+        (m.account === 'cba' ? '<label class="field"><span>Last 4 digits of the account</span><input data-chg="imp" data-k="acctNo" inputmode="numeric" maxlength="4" value="' + esc(m.acctNo || '') + '" placeholder="e.g. 6871"></label>' : '') + (m.kind === 'table' || m.kind === 'pdf' ? '<label class="field"><span>Spending shows as</span><select data-chg="imp" data-k="sign">' + [['auto', 'Detect for me'], ['neg', 'Negative numbers'], ['pos', 'Positive numbers']].map(a => '<option value="' + a[0] + '"' + (m.sign === a[0] ? ' selected' : '') + '>' + a[1] + '</option>').join('') + '</select></label>' : '') + '</div>' +
         '<div class="scroll-x" style="overflow-x:auto"><div class="list">' + rows.slice(0, 5).map(x => { const c = W.classify(x.merchant, x.bankCategory, state.rules); return '<div class="row" style="min-height:48px"><span class="mid"><div class="t">' + esc(x.merchant) + '</div><div class="s">' + W.dayLabel(x.date) + ' \u00b7 ' + (x.type === 'transfer' ? 'Transfer, not counted' : x.type === 'income' ? 'Money in' : W.catLabel(c.category)) + '</div></span><span class="amt num ' + (x.type === 'income' ? 'in' : '') + '">' + (x.type === 'income' ? '+' : '') + W.fmt(x.amount) + '</span></div>'; }).join('') + '</div></div>' +
         '<p class="small muted" style="margin:8px 0 12px">' + rows.length + ' payments found' + (r.skipped ? ', ' + r.skipped + ' rows skipped' : '') + '. Check that money out and money in look right.</p>' +
         (p ? '<div class="notice good">' + icon('check', 20) + '<div><b>' + p.add.length + ' new</b>' + p.merge.length + ' match payments already caught on your phone, ' + p.dup + ' were imported before.</div></div>' : (m.account ? '' : '<p class="small muted">Choose the account to see what will change.</p>'));
@@ -372,7 +384,7 @@ function doImport() {
   const m = ui.imp; if (!m) return;
   let added = 0, merged = 0, dup = 0, newest = '';
   const plans = m.kind === 'groups' ? m.plans.map(p => [p.account, p.plan, p.rows]) : [[m.account, m.plan, m.res.rows]];
-  for (const [acc, plan, rows] of plans) { const r = W.applyImport(state, plan, acc, m.fileName); added += r.added; merged += r.merged; dup += r.dup; rows.forEach(x => { if (x.date > newest) newest = x.date; }); }
+  for (const [acc, plan, rows] of plans) { const r = W.applyImport(state, plan, acc, m.fileName, (m.acctNo || '').replace(/\D/g, '').slice(-4)); added += r.added; merged += r.merged; dup += r.dup; rows.forEach(x => { if (x.date > newest) newest = x.date; }); }
   const n = state.tx.length; flush(); U.closeSheet(); ui.imp = null;
   if (newest) ui.month = newest.slice(0, 7) > W.ym(today()) ? W.ym(today()) : newest.slice(0, 7);
   ui.view = 'overview'; ui.sub = null; ui.animate = true; render();
@@ -381,7 +393,7 @@ function doImport() {
 async function restoreBackup(data, mode) {
   const s = data.state || {};
   if (mode === 'replace') { adopt(s); }
-  else { const have = new Set(state.tx.map(t => t.id)); let n = 0; (s.tx || []).forEach(t => { if (!have.has(t.id)) { state.tx.push(t); n++; } }); Object.assign(state.rules, s.rules || {}); (s.budgets || []).forEach(b => { if (!state.budgets.some(x => x.id === b.id)) state.budgets.push(b); }); U.toast(n + ' payments added'); }
+  else { const have = new Set(state.tx.map(t => t.id)); let n = 0; (s.tx || []).forEach(t => { if (!have.has(t.id)) { state.tx.push(t); n++; } }); Object.assign(state.rules, s.rules || {}); state.cardHolders = Object.assign({}, s.cardHolders || {}, state.cardHolders || {}); U.holders = state.cardHolders; (s.tx || []).forEach(t => { const x = state.tx.find(y => y.id === t.id); if (x && !x.card && t.card) x.card = t.card; }); (s.budgets || []).forEach(b => { if (!state.budgets.some(x => x.id === b.id)) state.budgets.push(b); }); U.toast(n + ' payments added'); }
   flush(); U.closeSheet(); ui.imp = null; ui.confirm = null; ui.sub = null; render();
 }
 
@@ -532,6 +544,6 @@ window.__fileSaved = ok => U.toast(ok ? 'Backup saved' : 'Backup was not saved')
 $('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
 
 /* ---------- start ---------- */
-window.__walletDebug = { state: () => state, ui, render, loadSample, flush };
+window.__walletDebug = { state: () => state, ui, render, loadSample, flush, adopt };
 loadState(); render(); pullEvents();
 })();

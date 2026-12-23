@@ -71,10 +71,11 @@ U.txRow = function (t, opts) {
   opts = opts || {};
   const acct = W.ACCOUNTS[t.account] || W.ACCOUNTS.other, inn = t.type === 'income' || t.type === 'refund';
   const cat = t.type === 'transfer' ? 'Transfer' : t.type === 'income' ? 'Money in' : W.catLabel(t.category);
+  const holder = t.card && U.holders ? U.holders[t.card] : '';
   const multi = t.sources && t.sources.length > 1 ? ' \u00b7 ' + t.sources.length + ' sources' : '';
   const bg = t.type === 'transfer' || t.type === 'income' ? 'var(--cx)' : W.catColor(t.category === W.REVIEW ? '' : t.category);
   return '<button class="row" data-act="tx" data-id="' + U.esc(t.id) + '"><span class="av" style="background:' + bg + '">' + U.esc(U.initials(t.merchant)) + '</span><span class="mid"><div class="t">' + U.esc(t.merchant) + '</div><div class="s">' +
-    (t.category === W.REVIEW && t.type === 'expense' ? '<span style="color:var(--warn);font-weight:600">Needs a category</span>' : U.esc(cat)) + ' \u00b7 ' + U.esc(acct.short) + (opts.date ? ' \u00b7 ' + W.dayLabel(t.date) : '') + multi + '</div></span>' +
+    (t.category === W.REVIEW && t.type === 'expense' ? '<span style="color:var(--warn);font-weight:600">Needs a category</span>' : U.esc(cat)) + ' \u00b7 ' + U.esc(acct.short + (t.acct ? ' ' + t.acct : '')) + (holder ? ' \u00b7 ' + U.esc(holder) : '') + (opts.date ? ' \u00b7 ' + W.dayLabel(t.date) : '') + multi + '</div></span>' +
     '<span class="amt num' + (inn ? ' in' : '') + '">' + (inn ? '+' : '') + W.fmt(t.amount) + '</span></button>';
 };
 

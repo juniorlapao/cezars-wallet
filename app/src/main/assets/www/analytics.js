@@ -50,19 +50,23 @@ const CADENCES = [
   { name: 'Weekly', days: 7, tol: 2 }, { name: 'Fortnightly', days: 14, tol: 3 }, { name: 'Monthly', days: 30.4, tol: 5 },
   { name: 'Quarterly', days: 91, tol: 9 }, { name: 'Yearly', days: 365, tol: 14 }
 ];
+const LOOSE = ['Bills & utilities', 'Debt & tax', 'Housing', 'Insurance', 'Education'];   // amounts that change a little each time
 const VARIABLE = ['Groceries', 'Dining & takeaway', 'Fuel', 'Transport', 'Shopping'];
 const addCadence = (date, c) => c.name === 'Monthly' ? W.addMonthsDay(date, 1) : c.name === 'Quarterly' ? W.addMonthsDay(date, 3) : c.name === 'Yearly' ? W.addMonthsDay(date, 12) : W.addDays(date, c.days);
 W.addMonthsDay = (date, n) => {
   const ym = W.addMonths(date.slice(0, 7), n), day = Math.min(+date.slice(8, 10), W.daysInMonth(ym));
   return ym + '-' + W.pad(day);
 };
+/* Same as merchantKey, but all the mortgage transfer wordings count as one payment. */
+W.recKey = m => /suncorp/i.test(m) ? 'suncorp mortgage' : W.merchantKey(m);
 W.detectRecurring = function (state, today) {
   const groups = {};
-  for (const t of state.tx) { if (t.type !== 'expense') continue; const k = W.merchantKey(t.merchant); if (k) (groups[k] = groups[k] || []).push(t); }
+  for (const t of state.tx) { if (t.type !== 'expense') continue; const k = W.recKey(t.merchant); if (k) (groups[k] = groups[k] || []).push(t); }
   const out = [];
   for (const k of Object.keys(groups)) {
     if ((state.dismissed || []).includes(k)) continue;
-    const list = groups[k].sort((a, b) => (a.date < b.date ? -1 : 1)), dates = [...new Set(list.map(t => t.date))];
+    if (groups[k].every(t => t.category === 'Fees & interest' && !/annual fee/i.test(t.merchant))) continue;
+    const list = groups[k].sort((a, b) => (a.date < b.date ? -1 : 1)), dates = [...new Set(list.map(t => t.date))].slice(-8);
     if (dates.length < 3) continue;
     const gaps = []; for (let i = 1; i < dates.length; i++) gaps.push(W.daysBetween(dates[i - 1], dates[i]));
     let best = null, bestFrac = 0;
@@ -77,7 +81,8 @@ W.detectRecurring = function (state, today) {
     const earlierSpread = earlier.length ? (Math.max(...earlier) - Math.min(...earlier)) / (prev || 1) : 1;
     const priceStep = earlier.length >= 2 && earlierSpread <= 0.03 && last.amount > prev * 1.03 && last.amount <= prev * 2;   // a steady price that went up once
     const cat = last.category, variable = VARIABLE.includes(cat);
-    if (!priceStep && (variable ? spread > 0.02 : spread > (cat === 'Bills & utilities' ? 0.8 : 0.35))) continue;
+    const steady = list.length >= 3 && Math.abs(list[list.length - 1].amount - list[list.length - 2].amount) <= list[list.length - 1].amount * 0.03;   // the price settled at a new amount
+    if (!priceStep && !steady && cat !== 'Debt & tax' && (variable ? spread > 0.02 : spread > (LOOSE.includes(cat) ? 0.9 : 0.35))) continue;
     let next = addCadence(last.date, best);
     while (W.daysBetween(next, today) > best.tol + 2 && W.daysBetween(next, today) < best.days * 1.5) next = addCadence(next, best);
     const overdue = W.daysBetween(next, today);
@@ -89,13 +94,31 @@ W.detectRecurring = function (state, today) {
   }
   return out.sort((a, b) => a.daysUntil - b.daysUntil);
 };
+/* Groups for the Recurring payments screen. First match wins. */
+W.REC_GROUPS = [
+  { id: 'instal', name: 'Zip, Afterpay and tax', test: r => r.category === 'Debt & tax' },
+  { id: 'phone', name: 'Phone and internet', test: r => /vodafone|aldi mobile|telecom|telstra|optus|\bnbn\b|internet|more au/i.test(r.merchant) },
+  { id: 'home', name: 'Electricity, water and rates', test: r => /energy|water|council|electric|agl|origin|gas|waste/i.test(r.merchant) },
+  { id: 'mortgage', name: 'Mortgage and home', test: r => r.category === 'Housing' },
+  { id: 'insure', name: 'Insurance', test: r => r.category === 'Insurance' },
+  { id: 'subs', name: 'Subscriptions', test: r => r.kind === 'subscription' || r.category === 'Subscriptions' },
+  { id: 'kids', name: 'Kids and school', test: r => r.category === 'Education' || r.category === 'Kids & family' },
+  { id: 'other', name: 'Other regular bills', test: () => true }
+];
+W.recurringGroups = function (state, today) {
+  const all = W.detectRecurring(state, today).sort((a, b) => b.perMonth - a.perMonth), out = [];
+  for (const g of W.REC_GROUPS) out.push({ id: g.id, name: g.name, items: [] });
+  for (const r of all) { const i = W.REC_GROUPS.findIndex(g => g.test(r)); out[i].items.push(r); }
+  const groups = out.filter(g => g.items.length).map(g => Object.assign(g, { perMonth: g.items.reduce((s, r) => s + r.perMonth, 0) }));
+  return { groups, perMonth: groups.reduce((s, g) => s + g.perMonth, 0), count: all.length, soon: all.filter(r => r.daysUntil >= 0 && r.daysUntil <= 7) };
+};
 W.upcoming = (state, today, withinDays) => W.detectRecurring(state, today).filter(r => r.daysUntil >= -3 && r.daysUntil <= withinDays);
 
 /* ---------- forecast ---------- */
 W.forecast = function (state, today, acct) {
   const ym = W.ym(today), stats = W.monthStats(state, ym, acct), day = +today.slice(8, 10), dim = W.daysInMonth(ym), left = dim - day;
   const rec = W.detectRecurring(state, today), recKeys = new Set(rec.map(r => r.key));
-  const variable = sum(stats.txs.filter(t => !recKeys.has(W.merchantKey(t.merchant))).map(W.spend));
+  const variable = sum(stats.txs.filter(t => !recKeys.has(W.recKey(t.merchant))).map(W.spend));
   const end = ym + '-' + W.pad(dim);
   const due = rec.filter(r => inAcct(r, acct) && r.next > today && r.next <= end && r.lastDate.slice(0, 7) !== ym);
   const recurringLeft = sum(due.map(r => r.amount)), runRate = Math.max(0, variable) / Math.max(1, day);
@@ -164,6 +187,22 @@ W.insights = function (state, today) {
       if (base >= 5000 && dayNum >= 7 && c.amount > base * Math.max(frac, 0.3) * 1.35 && c.amount - base * frac > 3000) list.push({ id: 'pace-' + c.cat, level: 'warn', title: W.catLabel(c.cat) + ' is running high', body: W.fmt0(c.amount) + ' so far, compared with about ' + W.fmt0(base) + ' in a normal full month.', cat: c.cat });
     }
   }
+  /* a category that keeps climbing: higher than the month before, which was higher than the one before that */
+  const m1 = W.addMonths(ym, -1), m2 = W.addMonths(ym, -2), s1 = W.monthStats(state, m1), s2 = W.monthStats(state, m2);
+  for (const c of Object.keys(s1.byCat)) {
+    const a1 = s1.byCat[c] || 0, a2 = s2.byCat[c] || 0;
+    if (c === 'Other' || c === W.REVIEW || a2 < 5000 || a1 < a2 * 1.2 || a1 - a2 < 3000) continue;
+    const now = cur.byCat[c] || 0, frac = Math.max(0.3, (+today.slice(8, 10)) / W.daysInMonth(ym));
+    if (now >= a1 * frac * 0.9) list.push({ id: 'trend-' + c, level: 'warn', title: W.catLabel(c) + ' keeps going up', body: W.fmt0(a2) + ' in ' + W.monthLabel(m2, true) + ', ' + W.fmt0(a1) + ' in ' + W.monthLabel(m1, true) + ', and ' + W.fmt0(now) + ' so far this month.', cat: c });
+  }
+  /* plain-words summaries for the shops you use most this month */
+  const byShop = {};
+  for (const t of cur.txs) if (t.type === 'expense' && t.category !== 'Housing' && t.category !== 'Debt & tax') { const k = W.recKey(t.merchant), e = byShop[k] || (byShop[k] = { name: t.merchant.replace(/\s*\(.*$/, ''), total: 0, n: 0, k }); e.total += t.amount; e.n++; }
+  const lastShop = {}; for (const t of s1.txs) if (t.type === 'expense') lastShop[W.recKey(t.merchant)] = (lastShop[W.recKey(t.merchant)] || 0) + t.amount;
+  Object.values(byShop).filter(e => e.n >= 2 && e.total >= 5000).sort((a, b) => b.total - a.total).slice(0, 3).forEach(e => {
+    const was = lastShop[e.k] || 0, cmp = was ? (e.total > was * 1.1 ? ', more than the ' + W.fmt0(was) + ' last month' : e.total < was * 0.9 ? ', less than the ' + W.fmt0(was) + ' last month' : ', about the same as last month') : '';
+    list.push({ id: 'shop-' + e.k, level: 'info', title: 'You have spent ' + W.fmt0(e.total) + ' on ' + e.name + ' this month', body: e.n + ' payments so far' + cmp + '.' });
+  });
   for (const u of W.unusual(state, today, 14).slice(0, 3)) list.push({ id: 'unusual-' + u.tx.id, level: 'warn', title: 'Unusual: ' + u.tx.merchant + ' ' + W.fmt(u.tx.amount), body: 'That is ' + u.reason + '.', txId: u.tx.id });
   for (const r of W.detectRecurring(state, today)) if (r.change) list.push({ id: 'price-' + r.key, level: 'warn', title: r.merchant + ' went up', body: 'It was ' + W.fmt(r.change.from) + ' and is now ' + W.fmt(r.change.to) + ' (+' + r.change.pct.toFixed(0) + '%). That is about ' + W.fmt0((r.change.to - r.change.from) * (r.perMonth / r.amount) * 12) + ' more a year.', recurring: r.key });
   const review = W.needsReview(state).length;

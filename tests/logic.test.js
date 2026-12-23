@@ -123,7 +123,7 @@ test('separate debit and credit columns, and sign override', () => {
   assert.deepEqual(r.rows.map(x => [x.type, x.amount]), [['expense', 1000], ['income', 200000]]);
   const t2 = [['Date', 'Description', 'Amount'], ['01/12/2026', 'A', '10.00'], ['02/12/2026', 'B', '20.00']];
   assert.equal(W.rowsToTransactions(t2).rows[0].type, 'expense');
-  assert.equal(W.rowsToTransactions(t2, { sign: 'neg' }).rows[0].type, 'income');
+  assert.equal(W.rowsToTransactions(t2, { sign: 'neg' }).rows[0].type, 'refund');   // money back from a shop, not income
 });
 test('unreadable table gives a clear message', () => {
   const r = W.rowsToTransactions([['foo', 'bar'], ['x', 'y']]);
@@ -271,4 +271,45 @@ test('phone snapshot for budget alerts has the shape the Android code expects', 
   assert.equal(snap.format, 'cezar-wallet-budget-v1'); assert.equal(snap.month, '2026-12');
   assert.equal(snap.budgets[0].scope, 'bank:nab'); assert.equal(snap.budgets[0].baseline, 7600);
   assert.ok(snap.known.every(k => k.id && k.date.startsWith('2026-12') && Number.isInteger(k.amount)));
+});
+
+test('real-world categories: Zip, Afterpay, NAB labels, own-account transfers', () => {
+  const c = (d, b) => W.classify(d, b || '', {});
+  assert.equal(c('Zip Pay').category, 'Debt & tax');
+  assert.equal(c('Afterpay').category, 'Debt & tax');
+  assert.equal(c('GoCardless').category, 'Bills & utilities');
+  assert.equal(c('Transfer to Suncorp Home Loan CommBank app Mortgage').category, 'Housing');
+  assert.equal(c('Sunkids childcare', 'Education').category, 'Kids & family');
+  assert.equal(c('Bunnings (Robina)', 'Home improvements').category, 'Home & garden');
+  assert.equal(c('Transfer to xx6871 CommBank app').type, 'transfer');
+  assert.equal(c('Transfer to Cezar NAB CommBank app Cc').type, 'transfer');
+  assert.equal(c('Transfer from xx7361 CommBank app Moyara').type, 'expense');   // the wife's account is real money in, not an own-account move
+  assert.equal(c('Uber Eats').category, 'Dining & takeaway');
+  assert.equal(c('Uber').category, 'Transport');
+});
+test('NAB file: card column, refunds and repayments', () => {
+  const t = [['Date', 'Amount', 'Account Number', '', 'Transaction Type', 'Transaction Details', 'Category', 'Merchant Name'],
+    ['23 Dec 26', '-18.27', 'Card ending 7362', '', 'CREDIT CARD PURCHASE', 'EVENT CINEMAS ROBINA', 'Attractions & events', 'Event Cinemas (Robina)'],
+    ['22 Dec 26', '40.00', 'Card ending 3781', '', 'CREDIT CARD REFUND', 'BUNNINGS ROBINA', 'Home improvements', 'Bunnings (Robina)'],
+    ['21 Dec 26', '500.00', 'Card ending 3781', '', 'CREDIT CARD PAYMENT', 'INTERNET PAYMENT CC', 'Internal transfers', 'INTERNET PAYMENT CC']];
+  const r = W.rowsToTransactions(t, { sign: 'auto' });
+  assert.deepEqual(r.rows.map(x => [x.type, x.card]), [['expense', '7362'], ['refund', '3781'], ['transfer', '3781']]);
+});
+test('recurring payments are grouped, and the mortgage wordings count as one', () => {
+  const s = W.newState();
+  const mk = (d, m, a, cat) => s.tx.push(W.makeTx({ date: d, merchant: m, amount: a, type: 'expense', category: cat, account: 'cba' }, {}));
+  ['2026-08-14', '2026-09-14', '2026-10-14', '2026-11-14'].forEach((d, i) => mk(d, ['Transfer to Suncorp Account CommBank app Mortgage', 'Transfer to Suncorp Home Loan CommBank app Mortgage'][i % 2], 345000, 'Housing'));
+  ['2026-09-01', '2026-10-01', '2026-11-01', '2026-12-01'].forEach(d => mk(d, 'Zip Pay', 8000, 'Debt & tax'));
+  const g = W.recurringGroups(s, '2026-12-10');
+  assert.deepEqual(g.groups.map(x => x.name), ['Zip, Afterpay and tax', 'Mortgage and home']);
+  assert.equal(g.count, 2);
+});
+test('smart alerts: a shop summary and a climbing category', () => {
+  const s = W.newState();
+  const mk = (d, m, a, cat) => s.tx.push(W.makeTx({ date: d, merchant: m, amount: a, type: 'expense', category: cat, account: 'nab' }, {}));
+  mk('2026-10-05', 'Cafe A', 10000, 'Dining & takeaway'); mk('2026-11-05', 'Cafe A', 20000, 'Dining & takeaway'); mk('2026-12-05', 'Cafe A', 15000, 'Dining & takeaway');
+  mk('2026-12-02', 'Amazon', 6000, 'Shopping'); mk('2026-12-09', 'Amazon', 7000, 'Shopping');
+  const tips = W.insights(s, '2026-12-23');
+  assert.ok(tips.some(t => /spent \$130 on Amazon this month/.test(t.title)), 'amazon summary');
+  assert.ok(tips.some(t => t.id === 'trend-Dining & takeaway'), 'trend');
 });

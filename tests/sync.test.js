@@ -3,15 +3,16 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 require('../app/src/main/assets/www/core.js');
 const W = globalThis.W;
 const java = fs.readFileSync(__dirname + '/../app/src/main/java/dev/cezar/wallet/BudgetMath.java', 'utf8');
-const unJava = s => s.replace(/\\\\/g, '\\').replace(/\\"/g, '"');
+const unJava = s => s.replace(/\\u([0-9a-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\\\/g, '\\').replace(/\\"/g, '"');
 function strings(block) { return [...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => unJava(m[1])); }
 test('categories match', () => {
   const m = java.match(/CATEGORIES=\{([^}]*)\}/)[1];
   assert.deepStrictEqual(strings(m), [...W.CATEGORIES, 'CHECK']);
 });
-test('patterns match', () => {
-  const m = java.match(/PATTERNS=\{([\s\S]*?)\n \};/)[1];
-  assert.deepStrictEqual(strings(m), W.PATTERNS);
+test('rules match', () => {
+  const cats = strings(java.match(/RULE_CATS=\{([^}]*)\}/)[1]);
+  const pats = strings(java.match(/RULE_PATS=\{([\s\S]*?)\n \};/)[1]);
+  assert.deepStrictEqual(cats.map((c, i) => [c, pats[i]]), W.RULES);
 });
 test('noise words and transfer rule match', () => {
   const m = java.match(/NOISE=new HashSet<>\(Arrays.asList\(([^)]*)\)\)/)[1];

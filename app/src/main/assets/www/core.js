@@ -110,35 +110,53 @@ W.bankKey = s => {
 W.accountsCompatible = (a, b) => a === b || a === 'other' || b === 'other';
 
 /* ---------- categories ---------- */
-W.CATEGORIES = ['Groceries', 'Dining & takeaway', 'Transport', 'Fuel', 'Shopping', 'Bills & utilities', 'Housing', 'Health', 'Kids & family', 'Entertainment', 'Subscriptions', 'Travel', 'Insurance', 'Education', 'Gifts & donations', 'Other'];
+W.CATEGORIES = ['Groceries', 'Dining & takeaway', 'Transport', 'Fuel', 'Shopping', 'Bills & utilities', 'Housing', 'Health', 'Kids & family', 'Entertainment', 'Subscriptions', 'Travel', 'Insurance', 'Education', 'Gifts & donations', 'Other', 'Home & garden', 'Personal care', 'Pets', 'Fees & interest', 'Debt & tax'];
 W.REVIEW = 'CHECK';
 W.catLabel = c => (c === W.REVIEW || !c) ? 'Needs review' : c;
-/* Same order as W.CATEGORIES. tests/sync.test.js checks these against BudgetMath.java so phone alerts and the app agree. */
-W.PATTERNS = [
-  'woolworths|coles\\b|aldi\\b|iga\\b|costco|harris farm|foodworks',
-  'uber\\s?eats|doordash|menulog|mcdonald|kfc\\b|hungry jack|restaurant|cafe|pizza|sushi|takeaway|domino|subway\\b|guzman|oporto|nando|boost juice|gelato|bakery|coffee',
-  'uber\\b|translink|toll|linkt|parking|train|taxi|opal|go card|didi\\b|\\bola\\b',
-  'ampol|caltex|7-eleven|shell service|shell coles express|bp\\b|united petroleum|puma energy|liberty oil',
-  'amazon|kmart|target\\b|big w|bunnings|ebay|temu|jb hi-fi|officeworks|ikea|myer\\b|david jones|the iconic|cotton on|uniqlo|anaconda|rebel sport',
-  'telstra|optus|vodafone|energex|origin energy|agl\\b|water rates|internet|tpg\\b|aussie broadband|belong|amaysim|red energy|alinta',
-  'rent\\b|mortgage|real estate|strata|council rates|home loan|body corporate',
-  'chemist|pharmacy|medical|dental|hospital|doctor|physio|optometrist|pathology|priceline|terry white|medicare',
-  'childcare|child care|kindergarten|daycare|kindy|baby bunting|toys r us|school|uniform',
-  'cinema|event cinemas|playstation|steam games|ticketek|ticketmaster|hoyts|bowling|timezone',
-  'netflix|spotify|disney\\+|youtube premium|openai|chatgpt|apple\\.com/bill|microsoft 365|google one|icloud|amazon prime|stan\\.com|binge|paramount|audible|anthropic',
-  'qantas|jetstar|virgin australia|airbnb|hotel|booking\\.com|expedia|flight centre|motel|resort',
-  'insurance|allianz|racq\\b|bupa\\b|nib\\b|medibank|aami|suncorp|youi|budget direct',
-  'tafe|university|tuition|udemy|coursera|textbook|college',
-  'red cross|unicef|donation|charity|gofundme|salvation army|oxfam|world vision',
-  '(?!)'
+/* Rules are checked from the top and the first match wins, so specific rules come before general ones.
+   Each rule is [category, regular expression]. tests/sync.test.js checks these against BudgetMath.java so phone alerts and the app agree. */
+W.RULES = [
+  ['Other', 'atm withdrawal|cash withdrawal'],
+  ['Fees & interest', 'international (transaction|purchase) fee|intnl tran|interest (charged|on purchase)|annual fee|late fee|insuf(ficient)? funds|account fee|monthly (account )?fee|overseas transaction|rfnd o.seas'],
+  ['Debt & tax', 'afterpay|zip ?(pay|money|co)\\b|humm\\b|latitude fin|openpay|klarna|laybuy|australian taxation|\\bato\\b|easy tax|tax (return|agent|accountant)'],
+  ['Housing', 'mortgage|home loan|suncorp (account|home|mortgage)|council.{0,12}rates|\\(rates\\)|deft payments|body corporate|strata|real estate|\\brent\\b|key fob'],
+  ['Insurance', 'health insurance|insurance|allianz|racq|bupa\\b|nib\\b|medibank|aami|youi|budget direct|protectme|qbe\\b|gio\\b|ahm\\b'],
+  ['Bills & utilities', 'gocardless|telstra|optus|vodafone|aldi mobile|more telecom|more au\\b|telecommunications payment|boost mobile|lebara|amaysim|belong|tpg\\b|iinet|aussie broadband|\\bnbn\\b|energy australia|origin energy|\\bagl\\b|energex|red energy|alinta|(city council|council).{0,12}water|gccc - water|\\(water\\)|waste (&|and) recycling|electricity|gas bill|unitywater|seqwater'],
+  ['Subscriptions', 'netflix|spotify|disney|youtube|openai|chatgpt|claude\\.ai|anthropic|google (australia|one|play|storage|workspace)|google\\*|apple\\.com/bill|itunes|icloud|microsoft (365|365)|stan\\.com|\\bbinge\\b|paramount|audible|kindle|amazon prime|amznprime|bitwarden|surfshark|nord ?vpn|nolagvpn|vpn|exitlag|geforce now|card bot|dropbox|adobe|canva|github|1password|patreon|twitch|crunchyroll|xbox game pass|playstation (plus|network)|ps plus|nintendo online'],
+  ['Entertainment', 'thrill company|folias entertainme|event cinemas|cinema|hoyts|village cinemas|bowling|timezone|ticketek|ticketmaster|megatix|eventbrite|dreamworld|sea world|movie world|wet.?n.?wild|chipmunks|playland|snooker|trampoline|bungy|bounce (inc|gold)|arcade|game over|good games|playstation|steam\\b|battle\\.net|us-pgpmnt|gamers outlet|forgeiq|ea games|epic games|zone bowling|tatts|lotto|oz lotto|keno|tab\\.com|sportsbet|home of the arts|hota|miami marketta|artvo|convention|entertainment|brewing|brewery|\\bpub\\b|tavern|hotel cbd|play bar|nightclub|golf|mini ?golf|laser|escape room|aquarium|zoo\\b|museum|concert|festival|festa junina'],
+  ['Fuel', 'ampol|caltex|7-eleven|7 eleven|shell\\b|\\bbp\\b|\\bbp express|united (petroleum|fuel)|puma energy|liberty oil|metro petroleum|petrol|fuel|combustiveis|posto '],
+  ['Transport', 'uber(?! ?\\*?eats)|\\buber\\b(?! eats)|uberrides|translink|go card|transport ?for ?nsw|transport nsw|tfnsw|opal|linkt|toll|parking|taxi|taxipay|didi\\b|\\bola\\b|13cabs|department of transport|transportmainrds|main roads|\\brego\\b|registration|car wash|tyres?\\b|mechanic|\\bmotors\\b|mycar|supercheap|repco|autobarn|auto group|vonbibra|subi motors|guarucoop'],
+  ['Pets', 'petbarn|pet (stop|circle|city)|petstock|vet(call)?\\b|veterinar|dog wash|animal|\\bpets?\\b'],
+  ['Personal care', 'barber|hair|salon|massage|beauty|beaut\\b|nails?\\b|wax|lush\\b|just cuts|haircut|cuts\\b|spa\\b|skincare|sephora|mecca|bellabox'],
+  ['Health', 'chemist|pharmacy|pharm\\b|farmacia|drogasil|drogaria|amcal|chempro|priceline|terry white|soul pattinson|medical|\\bdr\\b|doctor|dental|dentist|denticare|physio|chiro|optometr|specsavers|pathology|radiolog|anaesthet|clinic|hospital|medicare|sliqpay|simple online doctor|consultnow|health|gym\\b|fitness|climbing|aquatic|swim|anytime|jetts|plus fitness|emf\\b|crossfit|yoga|pilates|little big sport|surf life|sports? performance|spc action'],
+  ['Kids & family', 'school dresses|kids clothes|sunkids|debitsuccess|child ?care|kindergarten|kindy|daycare|baby bunting|toys? ?r us|toymate|toyworld|mr toys|corte kids|kids'],
+  ['Education', 'flexischools|department of education|varsity college|school|tafe|universit|tuition|udemy|coursera|textbook|college|testing exam|vue\\*|scholastic|haikai papelaria|papelaria'],
+  ['Gifts & donations', 'red cross|unicef|donation|charity|gofundme|salvation army|oxfam|world vision|beneficent|australia the gift|gift shop|giftbox|flowers|florist'],
+  ['Travel', 'abyanvidia|loyola internacional|inspiration nature|qantas|jetstar|virgin australia|rex airlines|latam|airline|avolta|hmshost|duty free|airbnb|booking\\.com|expedia|flight centre|hotel|motel|resort|hilton|marriott|rydges|meriton|holiday park|discovery parks|g.day|carnival|cruise|\\bqt gold coast|the star (entertainment|gold)|cruise to|accommodation|hostel|\\bgite\\b|tours?\\b|hertz|avis\\b|budget car|europcar|camper'],
+  ['Home & garden', 'office chair|floor missing|bunnings|ikea|tk maxx|spotlight|freedom furniture|nick scali|fantastic furniture|adairs|bed bath|b\\.?c\\.?c\\.?\\b|reece|plumb|electrical|flooring|floor\\b|tile|paint|nursery|garden|furniture|mydeal|bravesons|jaycar|lighting|pool|air ?con|daito|\\bac installation|clean(ing)? services|cleaning'],
+  ['Dining & takeaway', 'blackboard|pronto il forno|tabuleiro sabor|petits choux|lodetti|pirulito|crocante express|estacao mix|granato e kooij|mirante do lago|azougue|fuente chilena|\\botto \\(|uber ?\\*?eats|ubereats|doordash|menulog|mcdonald|kfc\\b|hungry jack|restaurant|restaurante|churrasc|caf.|coffee|espresso|pizza|pizzaria|sushi|takeaway|domino|subway\\b|guzman|oporto|nando|boost juice|gelato|sorvet|gelad|acai|oakberry|bakery|boulangerie|croissant|panific|padaria|patisserie|bar &|kebab|noodle|ramen|thai\\b|taco|burger|grill|bbq|diner|bistro|eatery|kitchen|deli\\b|pho\\b|wok|donut|bagel|salgad|lanche|lanchonete|snack|fogao|comida|bistr|tavola|gnocchi|teppanyaki|flavours on charcoal|hero sushi|haigh|salumerie|braza|leible|nook espresso|quickfix|costa taco|little spoon|cocoflufferia|baked by|sticks hand|mana delivery|oasis fresh|focus food|1919 master|dumpling|pasta|steak|seafood|chicken|juice|smoothie|milkshake|ice ?cream|chocolate|candy|sweets'],
+  ['Groceries', 'woolworths|coles\\b|aldi\\b|\\biga\\b|costco|harris farm|foodworks|gc fresh|supermarket|asian grocer|fruit|butcher|liquor|bottle ?shop|dan murphy|bws\\b|cellarbrations|first choice|1st choice|l/land|liquorland|bragirls groceries|emporio|mercado'],
+  ['Shopping', 'australia post|auspost|cea spe|vem da bahia|planeta bahia|malila|xui services|kylie maree|reef\\b|nas partnership|via maria candeias|paygo|amazon|kmart|target\\b|big w|ebay|temu|aliexpress|jb hi-?fi|officeworks|myer\\b|david jones|the iconic|cotton on|uniqlo|anaconda|rebel\\b|rebel sport|nike|best (&|and) less|shoe|samsung|umart|mwave|pc case gear|choice discount|silly solly|pop mart|qbd|newsxpress|wh ?smith|billabong|bonds\\b|h&m|lovisa|superdry|surf\\b|dell\\b|lg electronics|apple store|harvey norman|the good guys|lorna jane|glue store|jd sports|sportsgirl|supré|supre\\b|costume|party|reject shop|daiso|mp \\*|mercadopago|paypal|square|sq \\*|lojas|loja\\b|store\\b|shopping|comercio|variety'],
+  ['Other', '^transfer to ']
 ];
-const PATTERN_RE = W.PATTERNS.map(p => new RegExp(p));
+const RULE_RE = W.RULES.map(r => new RegExp(r[1]));
+/* Bank labels that are too broad to trust on their own: rules run first for these. */
+W.WEAK_BANK = ['Uncategorised', 'Services', 'Government', 'Other shopping', 'Media', 'Hobbies', 'Fees', 'Education', 'Home'];
+/* Corrections to the bank's label where the bank is known to be wrong for this family. */
+const OVERRIDE_RE = [[/sunkids|debitsuccess/, 'Kids & family'], [/avolta|hmshost|duty free/, 'Travel']];
 W.BANK_CATEGORIES = {
   'Eating Out': 'Dining & takeaway', 'Transport': 'Transport', 'Groceries': 'Groceries', 'Shopping': 'Shopping', 'Entertainment': 'Entertainment',
-  'Bills & Utilities': 'Bills & utilities', 'Health': 'Health', 'Travel': 'Travel', 'Education': 'Education', 'Insurance': 'Insurance', 'Home': 'Housing'
+  'Bills & Utilities': 'Bills & utilities', 'Health': 'Health', 'Travel': 'Travel', 'Education': 'Education', 'Insurance': 'Insurance', 'Home': 'Housing',
+  'Attractions & events': 'Entertainment', 'Restaurants & takeaway': 'Dining & takeaway', 'Cafe & coffee': 'Dining & takeaway', 'Fuel': 'Fuel',
+  'Parking & tolls': 'Transport', 'Public transport': 'Transport', 'Taxis & ride shares': 'Transport', 'Vehicle expenses': 'Transport',
+  'Home improvements': 'Home & garden', 'Homeware': 'Home & garden', 'Other shopping': 'Shopping', 'Clothing & accessories': 'Shopping', 'Electronics & technology': 'Shopping',
+  'Travel expenses': 'Travel', 'Flights': 'Travel', 'Accommodation': 'Travel', 'Medical': 'Health', 'Gym & fitness': 'Health', 'Personal care': 'Personal care',
+  'Alcohol': 'Groceries', 'Pets': 'Pets', 'Hobbies': 'Entertainment', 'Media': 'Shopping', 'Fees': 'Fees & interest', 'Gifts': 'Gifts & donations',
+  'Utilities': 'Bills & utilities', 'Uncategorised': 'Travel', 'Services': 'Shopping', 'Government': 'Housing', 'Rates & body corporate': 'Housing', 'Mortgage & rent': 'Housing', 'Phone & internet': 'Bills & utilities', 'Subscriptions': 'Subscriptions'
 };
-W.TRANSFER_RE = /credit card repayment|payment received|payment[ -]+thank|card payment|internal transfer|transfer to (own|savings)|transfer from (own|savings)|credit card payment|bpay.*credit card/;
-W.CAT_COLORS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7', '--c8', '--c9', '--c10', '--c11', '--c12', '--c13', '--c14', '--c15', '--c16'];
+/* Own accounts, card repayments and money moved between accounts are not spending or income. */
+W.TRANSFER_RE = /credit card repayment|payment received|payment[ -]+thank|card payment|internal transfer|transfer to (own|savings)|transfer from (own|savings)|credit card payment|bpay.*credit card|(fast )?transfer (to|from) xx\d{4}\b(?<!xx7361)|transfer to cezar nab|national australia bank \(credit cards\)|internet payment|linked acc trns|direct debit payment|nab credit|ret d\/debit insuf|transfer (to|from) xx\d{4} .{0,24}credit card|transfer to xx7361/;
+W.CAT_COLORS = W.CATEGORIES.map((c, i) => '--c' + (i + 1));
 W.catColor = c => { const i = W.CATEGORIES.indexOf(c); return 'var(' + (i < 0 ? '--cx' : W.CAT_COLORS[i]) + ')'; };
 
 /* ---------- merchants ---------- */
@@ -171,14 +189,20 @@ W.classify = function (desc, bankCategory, rules) {
   if (r) return { type: r.type || 'expense', category: r.category };
   const d = String(desc || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (W.TRANSFER_RE.test(d)) return { type: 'transfer', category: 'Other' };
-  for (let i = 0; i < PATTERN_RE.length; i++) if (PATTERN_RE[i].test(d)) return { type: 'expense', category: W.CATEGORIES[i] };
-  if (bankCategory && W.BANK_CATEGORIES[bankCategory]) return { type: 'expense', category: W.BANK_CATEGORIES[bankCategory] };
+  const bank = bankCategory && W.BANK_CATEGORIES[bankCategory];
+  if (bank && !W.WEAK_BANK.includes(bankCategory)) {                       // the bank's own label is trusted, except where my rules know better
+    for (let i = 0; i < OVERRIDE_RE.length; i++) if (OVERRIDE_RE[i][0].test(d)) return { type: 'expense', category: OVERRIDE_RE[i][1] };
+    return { type: 'expense', category: bank };
+  }
+  for (let i = 0; i < RULE_RE.length; i++) if (RULE_RE[i].test(d)) return { type: 'expense', category: W.RULES[i][0] };
+  if (bank) return { type: 'expense', category: bank };
   return { type: 'expense', category: W.REVIEW };
 };
 
 /* ---------- state ---------- */
 W.newState = () => ({
   v: 1, tx: [], rules: {}, budgets: [], seenEvents: [], imports: [], dismissed: [],
+  cardHolders: { '3781': 'You', '7362': 'Wife' },
   prefs: { theme: 'auto', warn: 80, cards: ['hero', 'accounts', 'review', 'budgets', 'categories', 'trend', 'upcoming', 'recent'], hidden: [] },
   createdAt: Date.now()
 });
@@ -248,13 +272,13 @@ W.mergeEvents = function (state, events) {
 
 /* ---------- statement rows -> transactions, without doubling up ---------- */
 /* rows: [{date, merchant, amount(cents, positive), type, bankCategory?}] */
-W.planImport = function (state, rows, account) {
+W.planImport = function (state, rows, account, acctNo) {
   const counts = {}, used = new Set(), plan = { add: [], merge: [], dup: 0 };
   const known = new Set(); state.tx.forEach(t => (t.refs || []).forEach(r => known.add(r)));
   for (const row of rows) {
     const base = [row.date, row.amount, row.type, W.merchantKey(row.merchant)].join('|');
     counts[base] = (counts[base] || 0) + 1;
-    const ref = account + '|' + base + '#' + counts[base];
+    const ref = account + (acctNo ? ':' + acctNo : '') + '|' + base + '#' + counts[base];
     if (known.has(ref)) { plan.dup++; continue; }
     let best = null, candidates = [];
     if (row.type === 'expense' || row.type === 'refund') {
@@ -274,7 +298,7 @@ W.planImport = function (state, rows, account) {
   }
   return plan;
 };
-W.applyImport = function (state, plan, account, fileName) {
+W.applyImport = function (state, plan, account, fileName, acctNo) {
   for (const m of plan.merge) {
     const t = state.tx.find(x => x.id === m.id);
     if (!t) continue;
@@ -286,8 +310,8 @@ W.applyImport = function (state, plan, account, fileName) {
     const r = a.row, c = W.classify(r.merchant, r.bankCategory, state.rules);
     const type = r.type === 'expense' ? c.type : r.type;
     const category = type === 'transfer' ? 'Other' : (type === 'income' ? 'Other' : r.category || c.category);
-    state.tx.push(W.makeTx({ id: 's:' + W.hash(a.ref), date: r.date, ts: 0, merchant: W.displayMerchant(r.merchant), desc: r.merchant, amount: r.amount, type, category, account, source: 'Statement', sources: ['Statement'], refs: [a.ref] }, state.rules));
-    state.tx[state.tx.length - 1].statement = true;
+    state.tx.push(W.makeTx({ id: 's:' + W.hash(a.ref), date: r.date, ts: 0, merchant: W.displayMerchant(r.merchant), desc: r.merchant, amount: r.amount, type, category, account, card: r.card || '', source: 'Statement', sources: ['Statement'], refs: [a.ref] }, state.rules));
+    const nt = state.tx[state.tx.length - 1]; nt.statement = true; if (acctNo) nt.acct = acctNo;
   }
   state.imports.push({ name: fileName || 'Import', at: Date.now(), added: plan.add.length, merged: plan.merge.length });
   return { added: plan.add.length, merged: plan.merge.length, dup: plan.dup };

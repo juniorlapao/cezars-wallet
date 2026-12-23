@@ -166,7 +166,7 @@ W.mapTable = function (table) {
     const words = cells.filter(c => c && isNaN(Number(c.replace(/[$,]/g, ''))) && !W.parseDate(c) && HEAD_WORDS.test(c)).length;
     if (words >= 2) { h = i; break; }
   }
-  const map = { header: h >= 0, date: -1, desc: -1, desc2: -1, amount: -1, debit: -1, credit: -1, type: -1, category: -1 };
+  const map = { header: h >= 0, card: -1, date: -1, desc: -1, desc2: -1, amount: -1, debit: -1, credit: -1, type: -1, category: -1 };
   let body;
   if (h >= 0) {
     const head = rows[h].map(c => text(c).toLowerCase()); body = rows.slice(h + 1);
@@ -181,6 +181,7 @@ W.mapTable = function (table) {
     map.debit = find(/debit|withdraw|money out|paid out|spent|^dr\b/);
     map.credit = find(/credit|deposit|money in|paid in|^cr\b/);
     map.type = find(/transaction type|^type$|debit\/credit|dr\/cr|^cr\/dr/);
+    map.card = find(/^(account number|card( number| no\.?)?)$/);
     map.category = find(/^category/);
     if (map.credit === map.debit) map.credit = -1;
     if (map.type >= 0 && (map.type === map.amount || map.type === map.debit || map.type === map.credit)) map.type = -1;
@@ -202,6 +203,7 @@ W.mapTable = function (table) {
   }
   return { map, body };
 };
+const INCOME_RE = /salary|wages|payroll|direct credit|transfer from|fast transfer|medicare|quorum|pay ?id|osko|cash deposit|deposit|dividend|interest|centrelink|bonus|reimburs|pmt-/;
 const IN_WORDS = /^credit|\bcr\b|deposit|refund|received|interest paid/i;
 W.rowsToTransactions = function (table, opts) {
   opts = opts || {};
@@ -229,7 +231,8 @@ W.rowsToTransactions = function (table, opts) {
       }
     }
     if (out === null && inn === null && signed === null) { skipped++; continue; }
-    items.push({ date, desc, out, inn, signed, dir, catRaw });
+    const cm = map.card >= 0 ? /(\d{4})\D*$/.exec(text(cell(r, map.card))) : null;
+    items.push({ date, desc, out, inn, signed, dir, catRaw, card: cm ? cm[1] : '' });
   }
   let sign = opts.sign || 'auto';
   if (sign === 'auto') {
@@ -250,8 +253,8 @@ W.rowsToTransactions = function (table, opts) {
     const lower = it.desc.toLowerCase();
     let type = spendAmt ? 'expense' : 'income';
     if (W.TRANSFER_RE.test(lower)) type = 'transfer';
-    else if (inAmt && /refund|reversal|chargeback/.test(lower)) type = 'refund';
-    rows.push({ date: it.date, merchant: it.desc, amount, type, bankCategory: it.catRaw });
+    else if (inAmt && (/refund|reversal|chargeback|rfnd/.test(lower) || !INCOME_RE.test(lower))) type = 'refund';   // money back from a shop; real income (wages, payments from people) matches INCOME_RE
+    rows.push({ date: it.date, merchant: it.desc, amount, type, bankCategory: it.catRaw, card: it.card });
   }
   return { rows, skipped, sign, ok: true, map };
 };

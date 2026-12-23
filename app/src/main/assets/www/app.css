@@ -10,7 +10,7 @@
   --good:#006C10;--good-bg:#E3F3E5;--warn:#7A5000;--warn-bg:#FFF1D1;--bad:#B3261E;--bad-bg:#FCE4E2;
   --nab:#D1453B;--cba:#E2A400;--other:#7D858F;
   --c1:#257DE0;--c2:#F47230;--c3:#00B894;--c4:#F2A600;--c5:#EE7FAC;--c6:#008A17;--c7:#6A4CE2;--c8:#EC4647;
-  --c9:#0097A7;--c10:#A1665E;--c11:#3F51B5;--c12:#8BC34A;--c13:#D81B60;--c14:#C9A227;--c15:#6B7A90;--c16:#9AA3AD;--cx:#7D858F;
+  --c9:#0097A7;--c10:#A1665E;--c11:#3F51B5;--c12:#8BC34A;--c13:#D81B60;--c14:#C9A227;--c15:#6B7A90;--c16:#9AA3AD;--c17:#2E7D32;--c18:#AB47BC;--c19:#EF6C00;--c20:#546E7A;--c21:#B71C1C;--cx:#7D858F;
   --shadow:0 1px 2px rgba(15,23,36,.06),0 4px 14px rgba(15,23,36,.05);
   --f:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--fd:"Inter Display",Inter,system-ui,sans-serif;
   color-scheme:light;
@@ -21,7 +21,7 @@
   --good:#53C556;--good-bg:#14301A;--warn:#F3C14B;--warn-bg:#3A2E10;--bad:#FF8A80;--bad-bg:#3B1714;
   --nab:#EB6A5F;--cba:#E9B50B;--other:#8D96A3;
   --c1:#338CED;--c2:#E76624;--c3:#00A888;--c4:#D28E05;--c5:#E24D8B;--c6:#0AAC23;--c7:#9887EF;--c8:#EB6263;
-  --c9:#26B5C5;--c10:#C98E85;--c11:#7C8CE8;--c12:#9CCC65;--c13:#EE5C8C;--c14:#D9B84A;--c15:#8E9DB3;--c16:#8D96A3;--cx:#8D96A3;
+  --c9:#26B5C5;--c10:#C98E85;--c11:#7C8CE8;--c12:#9CCC65;--c13:#EE5C8C;--c14:#D9B84A;--c15:#8E9DB3;--c16:#8D96A3;--c17:#5DB561;--c18:#CE7BDB;--c19:#FFA040;--c20:#90A4AE;--c21:#E57373;--cx:#8D96A3;
   --shadow:0 1px 2px rgba(0,0,0,.4);
   color-scheme:dark;
 }
