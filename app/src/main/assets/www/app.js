@@ -404,6 +404,10 @@ async function restoreBackup(data, mode) {
         const hit = near.find(x => W.merchantsMatch(x.merchant, t.merchant)) || (near.length === 1 && Math.abs(W.daysBetween(near[0].date, t.date)) <= 2 ? near[0] : null);
         if (hit) { used.add(hit.id); hit.statement = true; hit.refs = (hit.refs || []).concat(t.refs || []); hit.postedDate = t.date; hit.desc = t.desc; hit.card = hit.card || t.card; if (t.acct) hit.acct = t.acct; hit.account = hit.account === 'other' ? t.account : hit.account; if (!hit.sources.includes('Statement')) hit.sources.push('Statement'); if (!hit.catLocked) hit.category = t.category; joined++; return; }
       }
+      if (t.statement) {                                      // the same statement line imported earlier under the wrong account: correct it instead of adding it twice
+        const dupe = state.tx.find(x => x.statement && !used.has(x.id) && x.account !== t.account && x.date === t.date && x.amount === t.amount && x.type === t.type && W.merchantKey(x.merchant) === W.merchantKey(t.merchant));
+        if (dupe) { used.add(dupe.id); dupe.account = t.account; dupe.acct = t.acct; dupe.card = t.card || dupe.card; dupe.refs = (t.refs || []).concat(dupe.refs || []); if (!dupe.catLocked) dupe.category = t.category; joined++; return; }
+      }
       state.tx.push(t); n++;
     }); Object.assign(state.rules, s.rules || {}); state.cardHolders = Object.assign({}, s.cardHolders || {}, state.cardHolders || {}); U.holders = state.cardHolders; (s.tx || []).forEach(t => { const x = state.tx.find(y => y.id === t.id); if (x && !x.card && t.card) x.card = t.card; }); (s.budgets || []).forEach(b => { if (!state.budgets.some(x => x.id === b.id)) state.budgets.push(b); }); U.toast(n + ' payments added' + (joined ? ', ' + joined + ' matched with payments already on your phone' : '')); }
   flush(); U.closeSheet(); ui.imp = null; ui.confirm = null; ui.sub = null; render();
@@ -549,6 +553,11 @@ async function exportBackup(pass) {
     if (pass) json = await W.encryptBackup(json, pass);
     const name = 'cezars-wallet-backup-' + today() + (pass ? '-locked' : '') + '.json';
     if (A) { const ok = A.saveFile(name, 'application/json', btoa(unescape(encodeURIComponent(json)))); if (ok === false) U.toast('Could not start saving'); }
+    else if (window.claude && window.claude.use) {            // the hosted web copy saves through the page's download permission
+      const dl = await window.claude.use('downloads');
+      if (!dl) { U.toast('Saving files is not available in this view'); return; }
+      try { await dl.save({ filename: name, data: json }); U.toast('Backup saved'); } catch (e) { if (!e || e.code !== 'declined') U.toast('Backup was not saved'); }
+    }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name; a.click(); }
   } catch (e) { U.toast('Backup failed: ' + e.message); }
 }
