@@ -393,7 +393,19 @@ function doImport() {
 async function restoreBackup(data, mode) {
   const s = data.state || {};
   if (mode === 'replace') { adopt(s); }
-  else { const have = new Set(state.tx.map(t => t.id)); let n = 0; (s.tx || []).forEach(t => { if (!have.has(t.id)) { state.tx.push(t); n++; } }); Object.assign(state.rules, s.rules || {}); state.cardHolders = Object.assign({}, s.cardHolders || {}, state.cardHolders || {}); U.holders = state.cardHolders; (s.tx || []).forEach(t => { const x = state.tx.find(y => y.id === t.id); if (x && !x.card && t.card) x.card = t.card; }); (s.budgets || []).forEach(b => { if (!state.budgets.some(x => x.id === b.id)) state.budgets.push(b); }); U.toast(n + ' payments added'); }
+  else {
+    /* Example payments go first. A statement payment that matches one the phone already caught is joined to it instead of being added twice. */
+    state.tx = state.tx.filter(t => !t.sample); state.budgets = state.budgets.filter(b => !b.sample);
+    const have = new Set(state.tx.map(t => t.id)), used = new Set(); let n = 0, joined = 0;
+    (s.tx || []).forEach(t => {
+      if (have.has(t.id)) return;
+      if (t.statement && (t.type === 'expense' || t.type === 'refund')) {
+        const near = state.tx.filter(x => !x.statement && !used.has(x.id) && x.type === t.type && x.amount === t.amount && W.accountsCompatible(x.account, t.account) && Math.abs(W.daysBetween(x.date, t.date)) <= 3);
+        const hit = near.find(x => W.merchantsMatch(x.merchant, t.merchant)) || (near.length === 1 && Math.abs(W.daysBetween(near[0].date, t.date)) <= 2 ? near[0] : null);
+        if (hit) { used.add(hit.id); hit.statement = true; hit.refs = (hit.refs || []).concat(t.refs || []); hit.postedDate = t.date; hit.desc = t.desc; hit.card = hit.card || t.card; if (t.acct) hit.acct = t.acct; hit.account = hit.account === 'other' ? t.account : hit.account; if (!hit.sources.includes('Statement')) hit.sources.push('Statement'); if (!hit.catLocked) hit.category = t.category; joined++; return; }
+      }
+      state.tx.push(t); n++;
+    }); Object.assign(state.rules, s.rules || {}); state.cardHolders = Object.assign({}, s.cardHolders || {}, state.cardHolders || {}); U.holders = state.cardHolders; (s.tx || []).forEach(t => { const x = state.tx.find(y => y.id === t.id); if (x && !x.card && t.card) x.card = t.card; }); (s.budgets || []).forEach(b => { if (!state.budgets.some(x => x.id === b.id)) state.budgets.push(b); }); U.toast(n + ' payments added' + (joined ? ', ' + joined + ' matched with payments already on your phone' : '')); }
   flush(); U.closeSheet(); ui.imp = null; ui.confirm = null; ui.sub = null; render();
 }
 
@@ -544,6 +556,6 @@ window.__fileSaved = ok => U.toast(ok ? 'Backup saved' : 'Backup was not saved')
 $('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
 
 /* ---------- start ---------- */
-window.__walletDebug = { state: () => state, ui, render, loadSample, flush, adopt };
+window.__walletDebug = { state: () => state, ui, render, loadSample, flush, adopt, restoreBackup };
 loadState(); render(); pullEvents();
 })();
